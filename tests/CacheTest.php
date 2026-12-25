@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use OakStack\Rbac\Permission;
 use OakStack\Rbac\Role;
 use OakStack\Rbac\Tests\User;
+use OakStack\Rbac\Tests\Warehouse;
 
 beforeEach(function () {
     $this->role = role('manager', ['stock.adjust']);
@@ -175,3 +176,29 @@ it('starts every queue job without the answers of the one before', function () {
 
     expect($this->user->can('stock.adjust'))->toBeFalse();
 });
+
+it('does not take the answer of a replica that is behind', function () {
+    $files = [tempnam(sys_get_temp_dir(), 'rbac'), tempnam(sys_get_temp_dir(), 'rbac')];
+    $connect = function (array $settings) {
+        config(['database.connections.testing' => [...config('database.connections.testing'), ...$settings]]);
+        DB::purge('testing');
+    };
+
+    $connect(['database' => $files[0]]);
+    Warehouse::migrate();
+    role('manager', ['stock.adjust']);
+    $driver = role('driver', ['stock.move']);
+    $user = user(roles: 'manager|driver');
+    copy(...$files);
+    $user->removeRole('manager');
+    $driver->revokePermissionTo('stock.move');
+    $connect(['read' => ['database' => $files[1]], 'write' => ['database' => $files[0]]]);
+    nextRequest();
+
+    expect($user->roles()->count())->toBe(2)   // what the replica says
+        ->and($user->can('stock.adjust'))->toBeFalse()
+        ->and($user->can('stock.move'))->toBeFalse();
+
+    DB::purge('testing');
+    array_map(unlink(...), $files);
+})->skip(fn () => DB::getDriverName() !== 'sqlite', 'two SQLite files play the two servers');

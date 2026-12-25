@@ -11,14 +11,17 @@ final readonly class Grants
      */
     public function __construct(public array $roles = [], public array $permissions = []) {}
 
-    /** Asks the database, not the cache. */
+    /**
+     * Asks the database, not the cache, and the server that takes the writes. A replica may be a
+     * moment behind, and its old answer would stay in the cache.
+     */
     public static function read(int|string $userId): self
     {
-        $roles = Role::query()
+        $roles = Role::query()->useWritePdo()
             ->whereIn('id', fn ($query) => $query->select('role_id')->from('user_roles')->where('user_id', $userId))
             ->pluck('name', 'id');
 
-        $permissions = Permission::query()
+        $permissions = Permission::query()->useWritePdo()
             ->whereIn('id', fn ($query) => $query->select('permission_id')->from('role_permissions')->whereIn('role_id', $roles->keys()))
             ->orWhereIn('id', fn ($query) => $query->select('permission_id')->from('user_permissions')->where('user_id', $userId))
             ->pluck('name');
