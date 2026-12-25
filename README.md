@@ -23,8 +23,8 @@ Route::get('/reports', Reports::class)->middleware('role:manager,admin');   // o
 ```
 
 There are also `removeRole`, `syncRoles`, `hasAllRoles`, `revokePermissionTo`, and on a role
-`givePermissionTo`, `revokePermissionTo` and `syncPermissions`. A name that does not exist throws
-`UnknownName`, so a typing error does not turn into a quiet "no".
+`givePermissionTo`, `revokePermissionTo` and `syncPermissions`. Giving or taking a name that does not exist
+throws `UnknownName`. Asking for one is no error: `can()` and `hasRole()` say no.
 
 ## Install
 
@@ -67,9 +67,12 @@ The policy method is the last part of the permission name. If the policy has no 
 decides. Permission names must contain a dot and role names must not, which keeps the two worlds apart.
 
 Whoever has the role `super_admin` passes every check of the Gate, policies included. The role does not exist
-until you create it (`php artisan role:create super_admin`). Its name is a setting, `null` switches this off. It is no answer to `hasRole()` or the `role:` middleware: those say what is in the
-database, and that is a reason to check permissions instead of roles. A `Gate::before()` in your
-`AppServiceProvider` is asked first, so "banned users may do nothing" holds for super admins as well.
+until you create it (`php artisan role:create super_admin`). Its name is a setting, `null` switches this off.
+A `Gate::before()` in your `AppServiceProvider` is asked first, so "banned users may do nothing" holds for
+super admins as well.
+
+`hasRole()` and the `role:` middleware do not know this bypass, they say what is in the database. That is one
+reason to check permissions instead of roles.
 
 ## Blade
 
@@ -96,8 +99,11 @@ gone with the next request on every server:
   roles writes them to a key nobody reads any more.
 - Nothing is written to the cache inside a transaction, so a rollback leaves no rights behind.
 - If the store is down, the database is asked.
+- Rights are read from the server that takes the writes, not from a replica that may be behind.
 
-What bypasses the models (`DB::table('user_roles')`, a database client) needs `php artisan permission:cache-reset`.
+What fires no model events needs `php artisan permission:cache-reset`: `DB::table('user_roles')`, a database
+client, a mass statement such as `Role::where(...)->delete()`.
+
 If the store is unreachable in the very moment of a change, old answers can live on for `cache_ttl`, one hour
 by default. The error is reported to your log.
 
@@ -112,12 +118,15 @@ by default. The error is reported to your log.
 | POST | `/api/users/{id}/roles` | `role` |
 | DELETE | `/api/users/{id}/roles/{role}` | |
 
-All of it needs the permission `rbac.manage` and uses the middleware `['api', 'auth']`; for Sanctum write
-`['api', 'auth:sanctum']` into the config. `'enabled' => false` removes the routes.
+All of it needs the permission `rbac.manage`. The middleware is `['api', 'auth']`, which asks your default
+guard. A new Laravel application has only the session guard, and the `api` group starts no session: set
+`['api', 'auth:sanctum']` for tokens or `['web', 'auth']` for a page of your own. `'enabled' => false`
+removes the routes.
 
-`rbac.manage` is not a way up. Nobody can hand out or take away a permission that he does not hold himself,
-only a super admin can make another one, and the last super admin cannot be removed. PHP code and the
-commands below are trusted and not restricted.
+`rbac.manage` is not a way to more permissions. Nobody can hand out or take away one that he does not hold
+himself, only a super admin can make another one, and the last super admin cannot be removed. A role without
+permissions can be handed out by everybody who has `rbac.manage`, so do not let `role:` guard what matters.
+PHP code and the commands below are trusted and not restricted.
 
 ## Commands
 
@@ -141,6 +150,7 @@ stay. A mistake in the file changes nothing at all.
   them off, deleted users and roles leave rows behind.
 - The primary key of the user may be an integer or a UUID; ULIDs should work and are not tested.
 - Roles and users have to be in the same database, the default connection.
+- Not tested with Octane.
 
 ## Tests
 
