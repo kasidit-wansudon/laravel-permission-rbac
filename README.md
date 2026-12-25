@@ -159,7 +159,7 @@ composer install
 composer test
 ```
 
-SQLite in memory by default, run with PHP 8.5 on the newest releases of Laravel 11, 12 and 13. The suite also
+SQLite in memory by default, run with PHP 8.4 and 8.5 on the newest releases of Laravel 11, 12 and 13. The suite also
 passes on PostgreSQL 14 and MySQL 9.6 with Redis as the cache:
 
 ```bash
