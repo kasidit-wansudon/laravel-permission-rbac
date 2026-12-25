@@ -69,7 +69,7 @@ class GrantCache
         $grants = Grants::read($id);
 
         if ($key) {
-            rescue(fn () => $this->store()->put($key, [$grants->roles, $grants->permissions], config('rbac.cache.ttl')));
+            rescue(fn () => $this->store()->put($key, [$grants->roles, $grants->permissions], config('rbac.cache_ttl')));
         }
 
         return $grants;
@@ -106,6 +106,6 @@ class GrantCache
 
     private function store(): Repository
     {
-        return $this->cache->store(config('rbac.cache.store'));
+        return $this->cache->store(config('rbac.cache_store'));
     }
 }

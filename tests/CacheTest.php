@@ -161,7 +161,7 @@ it('keeps deciding when the cache is down', function () {
             throw new RuntimeException('Connection refused');
         }
     }));
-    config(['cache.stores.broken' => ['driver' => 'broken'], 'rbac.cache.store' => 'broken']);
+    config(['cache.stores.broken' => ['driver' => 'broken'], 'rbac.cache_store' => 'broken']);
 
     expect($this->user->can('stock.adjust'))->toBeTrue()
         ->and($this->user->removeRole('manager')->can('stock.adjust'))->toBeFalse();

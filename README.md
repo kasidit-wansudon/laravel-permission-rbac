@@ -98,7 +98,7 @@ gone with the next request on every server:
 - If the store is down, the database is asked.
 
 What bypasses the models (`DB::table('user_roles')`, a database client) needs `php artisan permission:cache-reset`.
-If the store is unreachable in the very moment of a change, old answers can live on for `cache.ttl`, one hour
+If the store is unreachable in the very moment of a change, old answers can live on for `cache_ttl`, one hour
 by default. The error is reported to your log.
 
 ## HTTP API

@@ -8,10 +8,11 @@ return [
     // Whoever has this role passes every Gate check, policies included. Null switches the bypass off.
     'super_admin' => 'super_admin',
 
-    'cache' => [
-        'store' => null,   // null is the default store of the application
-        'ttl' => 3600,     // seconds; the longest an outdated answer can live if the store misses a change
-    ],
+    // Null is the default store of the application.
+    'cache_store' => null,
+
+    // Seconds. The longest an outdated answer can live if the store misses a change.
+    'cache_ttl' => 3600,
 
     'api' => [
         'enabled' => true,
