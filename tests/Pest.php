@@ -6,7 +6,7 @@ use OakStack\Rbac\Role;
 use OakStack\Rbac\Tests\User;
 use OakStack\Rbac\Tests\Warehouse;
 
-pest()->extend(Warehouse::class)->in(__DIR__);
+uses(Warehouse::class)->in(__DIR__);
 
 function user(string $name = 'Somchai', array|string $roles = []): User
 {
