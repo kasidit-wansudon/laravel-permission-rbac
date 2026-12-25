@@ -66,8 +66,8 @@ $user->can('update', $document);             // the policy alone, as always
 The policy method is the last part of the permission name. If the policy has no such method, the permission
 decides. Permission names must contain a dot and role names must not, which keeps the two worlds apart.
 
-Whoever has the role `super_admin` passes every check of the Gate, policies included. The name is a setting,
-`null` switches this off. It is no answer to `hasRole()` or the `role:` middleware: those say what is in the
+Whoever has the role `super_admin` passes every check of the Gate, policies included. The role does not exist
+until you create it (`php artisan role:create super_admin`). Its name is a setting, `null` switches this off. It is no answer to `hasRole()` or the `role:` middleware: those say what is in the
 database, and that is a reason to check permissions instead of roles. A `Gate::before()` in your
 `AppServiceProvider` is asked first, so "banned users may do nothing" holds for super admins as well.
 
