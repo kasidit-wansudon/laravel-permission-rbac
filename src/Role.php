@@ -46,7 +46,7 @@ class Role extends Model
 
     public function syncPermissions(mixed ...$permissions): static
     {
-        $this->permissions()->sync(Permission::named(...$permissions));
+        $this->permissions()->replace(Permission::named(...$permissions));
 
         return $this->unsetRelation('permissions');
     }

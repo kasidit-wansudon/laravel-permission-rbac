@@ -5,6 +5,7 @@ namespace OakStack\Rbac;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -31,6 +32,22 @@ class GrantRelation extends BelongsToMany
         $this->parentMustBeSaved();
         $this->newPivotStatement()->insertOrIgnore($this->formatAttachRecords($this->parseIds($models), []));
         $this->forget();
+    }
+
+    /**
+     * These and no others. sync() of Laravel first deletes and then inserts: interrupted in between, or
+     * done twice at the same moment, it leaves a user without his roles. Here it is all or nothing,
+     * one after the other, and the last one wins.
+     */
+    public function replace(Collection $models): void
+    {
+        $this->parentMustBeSaved();
+
+        DB::transaction(function () use ($models) {
+            $this->parent->newQueryWithoutScopes()->whereKey($this->parent->getKey())->lockForUpdate()->value($this->parent->getKeyName());
+            $this->newPivotQuery()->whereNotIn($this->relatedPivotKey, $this->parseIds($models))->delete();
+            $this->give($models);
+        }, attempts: 3);
     }
 
     public function attach($ids, array $attributes = [], $touch = true)

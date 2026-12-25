@@ -3,7 +3,7 @@
 /*
  * One server of several, started by RaceTest:
  *
- *     php worker.php <start time> <assign|demote> <id of the acting user> <id of the other user>
+ *     php worker.php <start time> <assign|sync|demote> <id of the acting user, for sync a role> <id of the other user>
  */
 
 use Illuminate\Contracts\Http\Kernel;
@@ -22,7 +22,6 @@ require __DIR__.'/../vendor/autoload.php';
 $app = Application::create(options: ['extra' => ['providers' => [RbacServiceProvider::class]]]);
 Warehouse::environment($app);
 
-$actor = User::find($actor);
 $target = User::find($target);
 
 time_sleep_until((float) $start);
@@ -32,7 +31,12 @@ if ($action === 'assign') {
     exit('done');
 }
 
+if ($action === 'sync') {
+    $target->syncRoles($actor);
+    exit('done');
+}
+
 // demote: over HTTP, where the rule about the last super admin lives
-auth()->setUser($actor);
+auth()->setUser(User::find($actor));
 $request = Request::create("api/users/{$target->id}/roles/super_admin", 'DELETE', server: ['HTTP_ACCEPT' => 'application/json']);
 echo $app->make(Kernel::class)->handle($request)->getStatusCode();

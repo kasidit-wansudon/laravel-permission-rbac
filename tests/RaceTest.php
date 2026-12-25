@@ -43,6 +43,17 @@ it('assigns a role once if several servers do it together', function () {
         ->and($user->roles()->count())->toBe(1);
 });
 
+it('lets the last one win if two servers sync different roles', function () {
+    role('clerk');
+    role('driver');
+    $user = user();
+
+    $output = race(['sync', 'clerk', $user->id], ['sync', 'driver', $user->id]);
+
+    expect($output)->each->toBe('done')
+        ->and($user->roles()->count())->toBe(1);
+})->repeat(3);
+
 it('keeps one super admin if two remove each other', function () {
     role('super_admin');
     $a = user('A', 'super_admin');

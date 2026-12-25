@@ -45,7 +45,7 @@ trait HasRoles
 
     public function syncRoles(mixed ...$roles): static
     {
-        $this->roles()->sync(Role::named(...$roles));
+        $this->roles()->replace(Role::named(...$roles));
 
         return $this->unsetRelation('roles');
     }

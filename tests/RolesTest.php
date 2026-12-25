@@ -99,3 +99,18 @@ it('leaves no rights behind for the next user with the same id', function () {
 
     expect(User::find($user->id)->can('documents.edit'))->toBeFalse();
 });
+
+it('keeps the old roles if a sync fails half way', function () {
+    role('editor');
+    role('viewer');
+    $user = user(roles: 'editor');
+    DB::beforeExecuting(function (string $sql) {
+        if (str_starts_with($sql, 'insert')) {
+            throw new RuntimeException('connection lost');
+        }
+    });
+
+    expect(fn () => $user->syncRoles('viewer'))->toThrow(RuntimeException::class)
+        ->and($user->fresh()->roles->pluck('name')->all())->toBe(['editor'])
+        ->and($user->hasRole('editor'))->toBeTrue();
+});
