@@ -159,7 +159,8 @@ composer install
 composer test
 ```
 
-SQLite in memory by default. The suite also passes on PostgreSQL 14 and MySQL 9.6 with Redis as the cache:
+SQLite in memory by default, run with PHP 8.5 on the newest releases of Laravel 11, 12 and 13. The suite also
+passes on PostgreSQL 14 and MySQL 9.6 with Redis as the cache:
 
 ```bash
 TEST_DB=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=rbac_test DB_USERNAME=postgres DB_PASSWORD= \
@@ -167,7 +168,7 @@ TEST_CACHE=redis REDIS_PORT=6379 composer test
 ```
 
 **It drops all tables of that database and empties the cache store.** With Redis that is the whole
-database number 1. Some tests start several PHP processes that assign or remove roles in the same moment.
+database number 1. Some tests start several PHP processes that change roles in the same moment.
 
 ## License
 
