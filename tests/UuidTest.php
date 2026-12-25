@@ -32,5 +32,6 @@ it('works with users that have a uuid', function () {
 
     $this->actingAs($admin)->postJson("api/users/{$clerk->id}/roles", ['role' => 'clerk'])
         ->assertOk()->assertJsonPath('data.user_id', $clerk->id)->assertJsonPath('data.roles', ['clerk']);
+    $this->postJson('api/users/7/roles', ['role' => 'clerk'])->assertNotFound();   // PostgreSQL would answer with an error
     expect($clerk->hasRole('clerk'))->toBeTrue()->and($admin->hasRole('clerk'))->toBeFalse();
 });

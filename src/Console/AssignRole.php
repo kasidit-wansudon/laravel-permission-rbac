@@ -14,7 +14,7 @@ class AssignRole extends Command
 
     public function handle(): int
     {
-        $user = RbacServiceProvider::userModel()::find($this->option('user'));
+        $user = RbacServiceProvider::findUser((string) $this->option('user'));
 
         if (! $user) {
             $this->components->error('There is no user with the id "'.$this->option('user').'".');

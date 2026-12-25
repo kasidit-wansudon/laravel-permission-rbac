@@ -28,6 +28,7 @@ it('fails with a message and an exit code', function (string $command, string $m
     ['role:create helper --permission=no.such', 'Unknown permission: no.such'],
     ['role:assign editor --user=999', 'no user'],
     ['role:assign editor', 'no user'],
+    ['role:assign editor --user=1x', 'no user'],
     ['role:assign nobody --user=1', 'Unknown role: nobody'],
 ]);
 
@@ -67,3 +68,11 @@ it('changes nothing if the config has a typing error', function () {
     $this->artisan('permission:sync')->expectsOutputToContain('stock.veiw')->assertFailed();
     expect(Permission::count())->toBe(0)->and(Role::count())->toBe(0);
 });
+
+it('refuses a plain list where names are expected', function (string $key) {
+    role('viewer', ['stock.view']);
+    config(['rbac.permissions' => ['stock.view' => null], "rbac.$key" => ['stock.adjust']]);
+
+    $this->artisan('permission:sync')->expectsOutputToContain('"0" is not a valid')->assertFailed();
+    expect(Permission::pluck('display_name', 'name')->all())->toBe(['stock.view' => null]);
+})->with(['permissions', 'roles']);

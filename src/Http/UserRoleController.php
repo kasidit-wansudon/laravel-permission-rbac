@@ -51,12 +51,7 @@ class UserRoleController
 
     private function user(string $id): Model
     {
-        $model = RbacServiceProvider::userModel();
-
-        // PostgreSQL answers an impossible number with an error and not with "not found".
-        abort_if((new $model)->getKeyType() === 'int' && ! preg_match('/^\d{1,18}$/D', $id), 404);
-
-        return $model::findOrFail($id);
+        return RbacServiceProvider::findUser($id) ?? abort(404);
     }
 
     private function rolesOf(Model $user): JsonResponse

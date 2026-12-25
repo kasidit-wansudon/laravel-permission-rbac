@@ -4,6 +4,7 @@ namespace OakStack\Rbac;
 
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Blade;
@@ -33,7 +34,7 @@ class RbacServiceProvider extends ServiceProvider
         Blade::if('role', fn ($role) => (bool) self::signedInWithRoles()?->hasRole($role));
         Blade::if('hasanyrole', fn ($roles) => (bool) self::signedInWithRoles()?->hasAnyRole($roles));
 
-        Event::listen(TransactionRolledBack::class, fn () => $this->app->make(GrantCache::class)->forgetLocal());
+        Event::listen(TransactionRolledBack::class, fn () => app(GrantCache::class)->forgetLocal());
 
         // After the providers of the application, so that its own Gate::before() hooks ("banned
         // users may do nothing") are asked first.
@@ -56,7 +57,6 @@ class RbacServiceProvider extends ServiceProvider
                 Console\ResetCache::class,
             ]);
             $this->publishes([__DIR__.'/../config/rbac.php' => config_path('rbac.php')], 'rbac-config');
-            $this->publishesMigrations([__DIR__.'/../database/migrations' => database_path('migrations')], 'rbac-migrations');
         }
     }
 
@@ -64,6 +64,22 @@ class RbacServiceProvider extends ServiceProvider
     public static function userModel(): string
     {
         return config('rbac.user_model') ?? config('auth.providers.users.model');
+    }
+
+    /** An id that cannot be one finds nobody: PostgreSQL answers it with an error, and MySQL reads "7x" as 7. */
+    public static function findUser(string $id): ?Model
+    {
+        $user = new (self::userModel());
+
+        if ($user->getKeyType() === 'int' && ! preg_match('/^\d{1,18}$/D', $id)) {
+            return null;
+        }
+
+        try {
+            return $user->resolveRouteBindingQuery($user->newQuery(), $id, $user->getKeyName())->first();   // checks UUIDs
+        } catch (ModelNotFoundException) {
+            return null;
+        }
     }
 
     private static function signedInWithRoles(): ?object

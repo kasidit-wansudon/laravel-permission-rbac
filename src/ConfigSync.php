@@ -17,7 +17,10 @@ class ConfigSync
         return DB::transaction(function () use ($permissions, $roles, $prune) {
             $log = [];
 
+            // The names may be numbers if somebody wrote a plain list. As strings they are refused; as
+            // numbers MySQL would find the first permission it has, because 'stock.view' = 0 there.
             foreach ($permissions as $name => $label) {
+                $name = (string) $name;
                 $permission = Permission::firstOrNew(['name' => $name])->fill(['display_name' => $label]);
 
                 if ($permission->isDirty()) {
@@ -27,6 +30,7 @@ class ConfigSync
             }
 
             foreach ($roles as $name => $wanted) {
+                $name = (string) $name;
                 $role = Role::firstOrCreate(['name' => $name]);
 
                 if ($role->wasRecentlyCreated) {
