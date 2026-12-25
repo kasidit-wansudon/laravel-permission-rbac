@@ -159,8 +159,7 @@ composer install
 composer test
 ```
 
-SQLite in memory by default, run with PHP 8.4 and 8.5 on the newest releases of Laravel 11, 12 and 13. The suite also
-passes on PostgreSQL 14 and MySQL 9.6 with Redis as the cache:
+SQLite in memory by default. For a server, with Redis as the cache:
 
 ```bash
 TEST_DB=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=rbac_test DB_USERNAME=postgres DB_PASSWORD= \
@@ -169,6 +168,25 @@ TEST_CACHE=redis REDIS_PORT=6379 composer test
 
 **It drops all tables of that database and empties the cache store.** With Redis that is the whole
 database number 1. Some tests start several PHP processes that change roles in the same moment.
+
+What was run:
+
+| PHP | Laravel | Database |
+|---|---|---|
+| 8.2 | 11.0.3, 12.78 | SQLite, MySQL 8.4 with Redis |
+| 8.3 | 11.0.3, 13.49 | SQLite, MySQL 8.4 with Redis |
+| 8.4, 8.5 | the newest 11, 12 and 13 | SQLite, some also PostgreSQL 14 and MySQL 9.6 with Redis |
+
+11.0.3 is the oldest release that the test tools accept.
+
+To repeat a run with the oldest Laravel:
+
+```bash
+composer update --with laravel/framework:11.0.3 --with symfony/console:~7.3.0
+composer test
+```
+
+The second limit is for Laravel itself: releases this old cannot run their commands with Symfony Console 7.4.
 
 ## License
 
