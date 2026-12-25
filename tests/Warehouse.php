@@ -37,6 +37,8 @@ abstract class Warehouse extends TestCase
             'database.redis.cache.port' => getenv('REDIS_PORT') ?: 6379,
             'database.connections.testing.foreign_key_constraints' => true,   // the default of a new application
             'database.connections.testing.database' => getenv('SQLITE_FILE') ?: ':memory:',
+            'database.connections.testing.busy_timeout' => 20000,
+            'database.connections.testing.transaction_mode' => 'IMMEDIATE',
             'database.default' => $server === 'sqlite' ? 'testing' : $server,
         ]);
 

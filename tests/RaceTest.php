@@ -19,6 +19,12 @@ afterEach(function () {
     isset($this->file) && unlink($this->file);
 });
 
+/** Without immediate transactions SQLite answers "database is locked" when two of them read and then write. */
+function sqliteCannotWait(): bool
+{
+    return DB::getDriverName() === 'sqlite' && (PHP_VERSION_ID < 80400 || version_compare(app()->version(), '12.0', '<'));
+}
+
 function race(array ...$calls): array
 {
     $start = microtime(true) + 1.5;
@@ -52,7 +58,7 @@ it('lets the last one win if two servers sync different roles', function () {
 
     expect($output)->each->toBe('done')
         ->and($user->roles()->count())->toBe(1);
-})->repeat(3);
+})->skip(sqliteCannotWait(...), 'Immediate transactions on SQLite need Laravel 12 and PHP 8.4.')->repeat(3);
 
 it('keeps one super admin if two remove each other', function () {
     role('super_admin');
@@ -63,4 +69,4 @@ it('keeps one super admin if two remove each other', function () {
 
     expect(DB::table('user_roles')->count())->toBe(1)
         ->and(array_count_values($status)[200] ?? 0)->toBe(1);
-})->repeat(3);
+})->skip(sqliteCannotWait(...), 'Immediate transactions on SQLite need Laravel 12 and PHP 8.4.')->repeat(3);

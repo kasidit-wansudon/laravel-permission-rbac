@@ -150,6 +150,9 @@ stay. A mistake in the file changes nothing at all.
   them off, deleted users and roles leave rows behind.
 - The primary key of the user may be an integer or a UUID; ULIDs should work and are not tested.
 - Roles and users have to be in the same database, the default connection.
+- On SQLite two role changes in the same moment can fail with `database is locked`; nothing is half written. Set
+  `busy_timeout` and, from Laravel 12 with PHP 8.4 on, `transaction_mode => IMMEDIATE` in the connection, and the
+  second one waits. MySQL and PostgreSQL wait by themselves.
 - Not tested with Octane.
 
 ## Tests
@@ -167,7 +170,8 @@ TEST_CACHE=redis REDIS_PORT=6379 composer test
 ```
 
 **It drops all tables of that database and empties the cache store.** With Redis that is the whole
-database number 1. Some tests start several PHP processes that change roles in the same moment.
+database number 1. Some tests start several PHP processes that change roles in the same moment. On SQLite
+six of them need Laravel 12 and PHP 8.4 and are skipped below that.
 
 What was run:
 
