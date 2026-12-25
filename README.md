@@ -1,129 +1,164 @@
 # laravel-permission-rbac
 
-Fine-grained Role-Based Access Control for Laravel. Roles, permissions, resource-level policies, Blade directives, and API middleware — with Redis caching.
-
-[![Laravel](https://img.shields.io/badge/Laravel-11-red)](https://laravel.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-## Features
-
-- Roles and permissions with many-to-many assignment
-- User can have multiple roles
-- Permission check via Gate, middleware, or Blade
-- Resource-level policies
-- Redis-cached permission checks
-- Artisan commands for management
-- Super-admin bypass
-
-## Quick Start
+Roles and permissions for Laravel. `$user->can('inventory.adjust')` is answered from the user's roles, so
+everything that already asks the Gate (`@can`, `authorize()`, form requests, policies) works without
+learning anything new.
 
 ```php
-// Add trait to User model
-class User extends Model {
-    use HasRoles;
+class User extends Authenticatable
+{
+    use \OakStack\Rbac\HasRoles;
 }
 
-// Assign role
 $user->assignRole('warehouse_manager');
 $user->assignRole(['editor', 'viewer']);
+$user->givePermissionTo('reports.export');        // directly, without a role
 
-// Check permission
-$user->can('inventory.adjust');      // bool
-$user->hasRole('warehouse_manager'); // bool
-$user->hasAnyRole(['admin', 'manager']); // bool
+$user->can('inventory.adjust');                   // bool
+$user->hasRole('warehouse_manager');              // bool
+$user->hasAnyRole(['admin', 'manager']);          // bool
 
-// Middleware on routes
-Route::post('/inventory/adjust', ...)->middleware('permission:inventory.adjust');
-Route::get('/reports', ...)->middleware('role:manager,admin');
+Route::post('/inventory/adjust', AdjustInventory::class)->middleware('permission:inventory.adjust');
+Route::get('/reports', Reports::class)->middleware('role:manager,admin');   // one of them is enough
 ```
 
-## Blade Directives
+There are also `removeRole`, `syncRoles`, `hasAllRoles`, `revokePermissionTo`, and on a role
+`givePermissionTo`, `revokePermissionTo` and `syncPermissions`. A name that does not exist throws
+`UnknownName`, so a typing error does not turn into a quiet "no".
+
+## Install
+
+Laravel 11, 12 or 13, PHP 8.2 or newer. It is not on Packagist:
+
+```bash
+composer config repositories.rbac vcs https://github.com/kasidit-wansudon/laravel-permission-rbac
+composer require kasidit-wansudon/laravel-permission-rbac:dev-main
+php artisan vendor:publish --tag=rbac-config
+php artisan migrate
+```
+
+Add the trait to your user model, list your permissions and roles in `config/rbac.php`, and write them to
+the database:
+
+```php
+'permissions' => ['inventory.adjust' => 'Adjust inventory stock'],
+'roles' => ['warehouse_manager' => ['inventory.adjust']],
+```
+
+```bash
+php artisan permission:sync
+php artisan role:assign warehouse_manager --user=1
+```
+
+To see it at work without an application, clone this repository and run
+`composer install && php examples/warehouse.php`.
+
+## Permission and policy together
+
+A permission says what somebody may do in general, a policy says to which record. Give the record along and
+both are asked:
+
+```php
+$user->can('documents.update', $document);   // has documents.update AND DocumentPolicy::update() agrees
+$user->can('update', $document);             // the policy alone, as always
+```
+
+The policy method is the last part of the permission name. If the policy has no such method, the permission
+decides. Permission names must contain a dot and role names must not, which keeps the two worlds apart.
+
+Whoever has the role `super_admin` passes every check of the Gate, policies included. The name is a setting,
+`null` switches this off. It is no answer to `hasRole()` or the `role:` middleware: those say what is in the
+database, and that is a reason to check permissions instead of roles. A `Gate::before()` in your
+`AppServiceProvider` is asked first, so "banned users may do nothing" holds for super admins as well.
+
+## Blade
 
 ```blade
-@role('admin')
-    <a href="/admin">Admin Panel</a>
-@endrole
-
 @can('inventory.adjust')
-    <button>Adjust Stock</button>
+    <button>Adjust stock</button>
 @endcan
 
+@role('admin')
+    <a href="/admin">Admin panel</a>
+@endrole
+
 @hasanyrole('admin|manager')
-    <div>Management View</div>
+    <div>Management view</div>
 @endhasanyrole
 ```
 
-## Database Schema
+## Cache
 
-```sql
-CREATE TABLE roles (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name            VARCHAR(100) NOT NULL UNIQUE,
-    display_name    VARCHAR(200),
-    description     TEXT,
-    guard_name      VARCHAR(50)  NOT NULL DEFAULT 'api',
-    created_at      DATETIME,
-    updated_at      DATETIME
-) ENGINE=InnoDB;
+Answers are kept in the cache store of your application, Redis or any other. A role that was taken away is
+gone with the next request on every server:
 
-CREATE TABLE permissions (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name            VARCHAR(200) NOT NULL,
-    display_name    VARCHAR(200),
-    group           VARCHAR(100),
-    guard_name      VARCHAR(50)  NOT NULL DEFAULT 'api',
-    UNIQUE KEY uq_name_guard (name, guard_name)
-) ENGINE=InnoDB;
+- Changing a role replaces a random stamp that is part of the cache key. A slow request that read the old
+  roles writes them to a key nobody reads any more.
+- Nothing is written to the cache inside a transaction, so a rollback leaves no rights behind.
+- If the store is down, the database is asked.
 
-CREATE TABLE role_permissions (
-    role_id         INT UNSIGNED NOT NULL,
-    permission_id   INT UNSIGNED NOT NULL,
-    PRIMARY KEY (role_id, permission_id),
-    FOREIGN KEY (role_id)       REFERENCES roles(id) ON DELETE CASCADE,
-    FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
+What bypasses the models (`DB::table('user_roles')`, a database client) needs `php artisan permission:cache-reset`.
+If the store is unreachable in the very moment of a change, old answers can live on for `cache.ttl`, one hour
+by default. The error is reported to your log.
 
-CREATE TABLE user_roles (
-    user_id         INT UNSIGNED NOT NULL,
-    role_id         INT UNSIGNED NOT NULL,
-    PRIMARY KEY (user_id, role_id),
-    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
+## HTTP API
 
-CREATE TABLE user_permissions (
-    user_id         INT UNSIGNED NOT NULL,
-    permission_id   INT UNSIGNED NOT NULL,
-    PRIMARY KEY (user_id, permission_id),
-    FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-```
+| Method | Path | Body |
+|---|---|---|
+| GET | `/api/roles` | |
+| POST | `/api/roles` | `name`, `display_name`, `description`, `permissions` |
+| PUT | `/api/roles/{id}/permissions` | `permissions`, replaces the whole list |
+| GET | `/api/permissions` | |
+| POST | `/api/users/{id}/roles` | `role` |
+| DELETE | `/api/users/{id}/roles/{role}` | |
 
-## API Reference
+All of it needs the permission `rbac.manage` and uses the middleware `['api', 'auth']`; for Sanctum write
+`['api', 'auth:sanctum']` into the config. `'enabled' => false` removes the routes.
 
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/roles` | Admin | List roles |
-| POST | `/api/roles` | Admin | Create role |
-| PUT | `/api/roles/{id}/permissions` | Admin | Sync permissions to role |
-| GET | `/api/permissions` | Admin | List all permissions |
-| POST | `/api/users/{id}/roles` | Admin | Assign role to user |
-| DELETE | `/api/users/{id}/roles/{role}` | Admin | Remove role from user |
+`rbac.manage` is not a way up. Nobody can hand out or take away a permission that he does not hold himself,
+only a super admin can make another one, and the last super admin cannot be removed. PHP code and the
+commands below are trusted and not restricted.
 
-## Artisan Commands
+## Commands
 
 ```bash
 php artisan permission:create inventory.adjust "Adjust inventory stock"
-php artisan permission:sync                    # sync from config file
-php artisan role:create warehouse_manager
+php artisan role:create warehouse_manager --permission=inventory.adjust
 php artisan role:assign warehouse_manager --user=1
+php artisan permission:sync            # adds what config/rbac.php lists
+php artisan permission:sync --prune    # and takes away what it does not list
 php artisan permission:cache-reset
 ```
 
-## Related Projects
+`--prune` deletes unlisted permissions and trims the listed roles. Roles that were made in the application
+stay. A mistake in the file changes nothing at all.
 
-- [laravel-api-scaffold](https://github.com/kasidit-wansudon/laravel-api-scaffold)
-- [laravel-audit-trail](https://github.com/kasidit-wansudon/laravel-audit-trail)
+## Limits
+
+- One user model and one set of roles. There are no guards and no teams.
+- No wildcards such as `inventory.*`, no roles that inherit from others, no roles that end on a date.
+- The tables need foreign keys. They are on in a new Laravel application, SQLite included; if you switched
+  them off, deleted users and roles leave rows behind.
+- The primary key of the user may be an integer or a UUID; ULIDs should work and are not tested.
+- Roles and users have to be in the same database, the default connection.
+
+## Tests
+
+```bash
+composer install
+composer test
+```
+
+SQLite in memory by default. The suite also passes on PostgreSQL 14 and MySQL 9.6 with Redis as the cache:
+
+```bash
+TEST_DB=pgsql DB_HOST=127.0.0.1 DB_PORT=5432 DB_DATABASE=rbac_test DB_USERNAME=postgres DB_PASSWORD= \
+TEST_CACHE=redis REDIS_PORT=6379 composer test
+```
+
+**It drops all tables of that database and empties the cache store.** With Redis that is the whole
+database number 1. Some tests start several PHP processes that assign or remove roles in the same moment.
 
 ## License
 
-MIT
+[MIT](LICENSE)
